@@ -14,16 +14,88 @@ import {
 
 const days = ["M", "T", "W", "T", "F", "S", "S"];
 
+function getLocalDate(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function calculateStreak(dates: string[]) {
+  const set = new Set(dates);
+  let streak = 0;
+  const cursor = new Date();
+
+  if (!set.has(getLocalDate(cursor))) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  while (set.has(getLocalDate(cursor))) {
+    streak++;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  return streak;
+}
+
+function calculateBestStreak(dates: string[]) {
+  const sorted = [...new Set(dates)].sort();
+  let best = 0;
+  let current = 0;
+  let previous: Date | null = null;
+
+  for (const date of sorted) {
+    const currentDate = new Date(`${date}T12:00:00`);
+    if (
+      previous &&
+      (currentDate.getTime() - previous.getTime()) / 86400000 === 1
+    ) {
+      current++;
+    } else {
+      current = 1;
+    }
+
+    best = Math.max(best, current);
+    previous = currentDate;
+  }
+
+  return best;
+}
+
+function getWeekDates() {
+  const today = new Date();
+  const monday = new Date(today);
+  const day = today.getDay();
+  monday.setDate(today.getDate() - (day === 0 ? 6 : day - 1));
+
+  return days.map((_, index) => {
+    const date = new Date(monday);
+    date.setDate(monday.getDate() + index);
+    return getLocalDate(date);
+  });
+}
+
 function App() {
-  const [checkedIn, setCheckedIn] = useState(false);
-  const [streak, setStreak] = useState(0);
-  const [total, setTotal] = useState(0);
+  const [checkIns, setCheckIns] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem("base-streak-checkins") || "[]");
+    } catch {
+      return [];
+    }
+  });
+
+  const today = getLocalDate();
+  const checkedIn = checkIns.includes(today);
+  const streak = calculateStreak(checkIns);
+  const best = calculateBestStreak(checkIns);
+  const weekDates = getWeekDates();
 
   const handleCheckIn = () => {
     if (checkedIn) return;
-    setCheckedIn(true);
-    setStreak((value) => value + 1);
-    setTotal((value) => value + 1);
+
+    const updated = [...checkIns, today];
+    setCheckIns(updated);
+    localStorage.setItem("base-streak-checkins", JSON.stringify(updated));
   };
 
   return (
@@ -65,12 +137,12 @@ function App() {
         </article>
         <article className="stat-card">
           <div className="stat-top"><span>Total check-ins</span><CalendarDays /></div>
-          <strong>{total}</strong>
+          <strong>{checkIns.length}</strong>
           <span className="stat-note">Every day counts</span>
         </article>
         <article className="stat-card">
           <div className="stat-top"><span>Best streak</span><Trophy /></div>
-          <strong>{streak} <small>days</small></strong>
+          <strong>{best} <small>days</small></strong>
           <span className="stat-note">Your personal record</span>
         </article>
       </section>
@@ -85,8 +157,8 @@ function App() {
             {days.map((day, index) => (
               <div className="calendar-day" key={index}>
                 <span>{day}</span>
-                <div className={`day-circle ${checkedIn && index === 6 ? "completed" : ""}`}>
-                  {checkedIn && index === 6 ? <Check size={17} /> : "—"}
+                <div className={`day-circle ${checkIns.includes(weekDates[index]) ? "completed" : ""}`}>
+                  {checkIns.includes(weekDates[index]) ? <Check size={17} /> : "—"}
                 </div>
               </div>
             ))}
